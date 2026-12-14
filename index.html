@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chess home</title>
+<meta name="claude:search" content="A personal chess training home page with today's practice session, one-click links to puzzles, opening drills and games, and a checklist that tracks a daily streak. Shows baseline stats from recent 10-minute games and target numbers to hit. Looks like a dark chessboard-green training dashboard with a session timer.">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f0e6,#14201a);--ink:light-dark(#1b2620,#eef0e8);--mut:light-dark(#5a655e,#a9b5ab);--card:light-dark(#fff,#1d2c24);--line:light-dark(#dcd8ca,#2e4237);--board:#3f6b4f;--sq:#ebecd0;--acc:#e8a33a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h2{font-size:26px;margin-bottom:14px}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+section{padding:34px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.hero{background:var(--board);color:#f4f5ea;padding:28px 0 34px;background-image:conic-gradient(rgba(255,255,255,.05) 25%,transparent 0 50%,rgba(255,255,255,.05) 0 75%,transparent 0);background-size:64px 64px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+.hero h1{font-size:clamp(32px,6vw,50px)}
+.sub{opacity:.85;margin-top:6px}
+.streak{text-align:right}.streak b{font:800 40px/1 "Red Hat Display";color:var(--acc);display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--sq);color:#1b2620;border-radius:14px;padding:18px}
+.item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #d6d7bb}
+.item:first-of-type{border-top:0}
+.item input{width:24px;height:24px;margin-top:3px;accent-color:var(--board);flex:none}
+.item .t{flex:1}.item .t b{display:block}
+.item .t span{color:#4c5a50;font-size:15px}
+.item .m{flex:none;font-weight:700;color:#3f6b4f}
+.go{display:inline-block;margin-top:6px;background:var(--board);color:#fff;text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:700;font-size:15px}
+.go:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.timer{text-align:center}
+.clock{font:800 clamp(56px,10vw,84px)/1 "Red Hat Display";letter-spacing:-1px;margin:10px 0 14px;color:#1b2620}
+.btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:700 15px "Red Hat Text";border:0;border-radius:8px;padding:11px 16px;min-height:44px;cursor:pointer;background:var(--board);color:#fff}
+button.alt{background:#d6d7bb;color:#1b2620}
+.rules{margin-top:16px;text-align:left;font-size:15px;border-top:1px solid #d6d7bb;padding-top:12px}
+.rules b{color:#3f6b4f}
+.sh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sh label{font-weight:700;font-size:15px}
+select{font:600 16px "Red Hat Text";min-height:44px;padding:6px 10px;border-radius:8px;border:2px solid var(--board);background:#fff;color:#1b2620}
+</style>
+<header class="hero"><div class="wrap">
+<div class="top"><div><h1>Chess home</h1><div class="sub" id="today"></div></div>
+<div class="streak"><b id="streak">0</b>day streak</div></div>
+<div class="grid">
+<div class="panel"><div class="sh"><h3 id="sessTitle" style="font-size:20px">Today's session</h3><label>Time I have: <select id="mins"><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option></select></label></div><div id="sess"></div></div>
+<div class="panel timer"><h3 style="font-size:20px">Session timer</h3>
+<div class="clock" id="clock">25:00</div>
+<div class="btns"><button id="tStart">Start</button><button class="alt" id="t25">25 min</button><button class="alt" id="t60">60 min</button></div>
+<div class="rules"><b>Every game, two rules:</b><br>1. First 10 moves in under 1 minute.<br>2. Still 2:00+ on the clock at move 30.<br>If you're short on time, play the safe move, not the best move.</div>
+</div></div></div></header>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.stat .n{font:800 36px/1 "Red Hat Display"}
+.stat .n small{font-size:18px;color:var(--mut);font-weight:600}
+.stat .l{color:var(--mut);font-size:15px;margin-top:6px}
+.bar{height:8px;background:var(--line);border-radius:4px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.note{color:var(--mut);font-size:14px;margin-top:12px}
+.stat .was{font-size:14px;color:var(--mut);margin-top:4px}
+.drop{margin-top:14px;border:2px dashed var(--line);border-radius:12px;padding:16px;display:grid;gap:6px;font-size:15px}
+.drop.on{border-color:var(--acc);background:var(--card)}
+.losses{margin-top:14px;display:grid;gap:8px}
+#losses{display:flex;flex-wrap:wrap;gap:8px}#losses a{border:1px solid var(--line);background:var(--card);padding:9px 12px;border-radius:8px;text-decoration:none;font-weight:500;font-size:15px}
+</style>
+<section><div class="wrap">
+<h2>Your numbers: time trouble is the target</h2>
+<div class="stats" id="stats"></div>
+<p class="note" id="statNote">Loading your latest games from Chess.com…</p>
+<div class="losses"><b>Latest losses to review</b><div id="losses">Loading your games…</div></div>
+</div></section>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.box h3{font-size:19px;margin-bottom:10px}
+.box ol,.box ul{margin:0;padding-left:20px}.box li{margin:6px 0}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{border:1px solid var(--line);background:var(--bg);padding:9px 12px;border-radius:8px;text-decoration:none;font-weight:500;font-size:15px}
+.links a:hover{border-color:var(--board)}
+</style>
+<section style="padding-top:0"><div class="wrap">
+<h2>Toolbox</h2>
+<div class="cols">
+<div class="box"><h3>Weekend long session (1–2 hours)</h3><ol>
+<li>Review 2–3 recent losses. Write your thoughts first, then turn on the engine.</li>
+<li>One endgame topic from Lichess Practice.</li>
+<li>One or two 15|10 games on Lichess, then review them.</li>
+<li>Add any opening surprise to your Chess.com repertoire collection.</li></ol></div>
+<div class="box"><h3>Your opening plans</h3><ul>
+<li><b>French Exchange:</b> …Bd6, …Ne7, …O-O, …Re8, then …Bf5 or …Bg4.</li>
+<li><b>London:</b> 2…c5, …Nc6, …Qb6 at b2. After Qb3: …c4 and …Bf5.</li>
+<li><b>Slow 1.d4:</b> …Nf6, …Bf5 before …e6, then …c5.</li></ul></div>
+<div class="box"><h3>Quick links</h3><div class="links" id="links"></div></div>
+</div></div></section>
+
+<script>
+{
+const U='9imcfarland93';
+const L={
+ themes:'https://lichess.org/training/themes',hang:'https://lichess.org/training/hangingPiece',fork:'https://lichess.org/training/fork',pin:'https://lichess.org/training/pin',disc:'https://lichess.org/training/discoveredAttack',mate2:'https://lichess.org/training/mateIn2',mix:'https://lichess.org/training',streak:'https://lichess.org/streak',storm:'https://lichess.org/storm',practice:'https://lichess.org/practice',
+ coll:'https://www.chess.com/analysis/collections',play:'https://www.chess.com/play/online',archive:'https://www.chess.com/games/archive/'+U,lplay:'https://lichess.org/',explorer:'https://lichess.org/analysis#explorer'};
+const tact=[['Mixed puzzles','mix'],['Hanging pieces','hang'],['Forks','fork'],['Pins','pin'],['Discovered attacks','disc'],['Mate in 2','mate2'],['Puzzle Streak','streak']];
+const open=[null,['French Exchange line','Open your Opening Repertoire collection and play Black\'s moves from memory, 3 times.'],['London line','Open the collection and replay the 1.d4 / London line from memory, 3 times.'],['First-10-moves speed','Replay both lines fast: aim for under 30 seconds each.'],['French Exchange line','Replay from memory, then look up one opening surprise from this week.'],['London line','Replay from memory, then check the explorer for the move you see most at your level.'],null];
+const d=new Date(),dow=d.getDay(),key='ch-'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+document.getElementById('today').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+(dow%6===0?' · long-session day':' · 20–30 minutes');
+const t=tact[dow],op=open[dow]||(dow===6?open[1]:open[2]);
+const B={
+ tac:m=>({t:'Tactics: '+t[0],s:'Untimed. Before every move, check all checks, captures and threats for both sides.',u:L[t[1]],g:'Open puzzles',m}),
+ op:m=>({t:'Openings: '+op[0],s:op[1],u:L.coll,g:'Open collection',m}),
+ game:m=>({t:'One rated 10-minute game, on budget',s:'Use the two rules. Afterward, find the one move that changed the result.',u:L.play,g:'Play',m}),
+ end:m=>({t:'Endgames: one Lichess Practice topic',s:'Basic rook endgames or king-and-pawn first.',u:L.practice,g:'Open practice',m}),
+ rev:m=>({t:m>=30?'Review 2 recent losses':'Review your latest loss',s:'Your thoughts first, engine second. Note the move where it turned.',u:'#losses',g:'See latest losses',m}),
+ slow:m=>({t:'One 15|10 game on Lichess',s:'Slower game to practice calculating. Review it right after.',u:L.lplay,g:'Play on Lichess',m})};
+const PLAN={15:[['tac',10],['op',5]],20:[['tac',12],['op',8]],30:[['tac',10],['op',5],['game',15]],45:[['tac',15],['op',10],['game',20]],60:[['tac',15],['op',10],['game',20],['end',15]],90:[['tac',20],['op',10],['game',20],['rev',20],['end',20]],120:[['tac',20],['op',15],['rev',30],['end',20],['slow',35]]};
+const sel=document.getElementById('mins');
+sel.value=String(store.get(key+'-m')||(dow%6===0?60:30));
+let done=store.get(key)||[];
+const sess=document.getElementById('sess');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function render(){const items=PLAN[sel.value].map(([id,m])=>({id,...B[id](m)}));
+sess.innerHTML=items.map(i=>`<div class="item"><input type="checkbox" id="c-${i.id}" ${done.includes(i.id)?'checked':''} aria-label="Done: ${esc(i.t)}"><div class="t"><b>${esc(i.t)}</b><span>${esc(i.s)}</span><br><a class="go" href="${i.u}" target="_blank" rel="noopener">${esc(i.g)}</a></div><div class="m">${i.m} min</div></div>`).join('');}
+sel.addEventListener('change',()=>{store.set(key+'-m',+sel.value);render()});
+render();
+const streakEl=document.getElementById('streak');
+function streak(){let n=0;const c=new Date();for(let i=0;i<400;i++){const k='ch-'+c.getFullYear()+'-'+(c.getMonth()+1)+'-'+c.getDate();const v=store.get(k);if(v&&v.length)n++;else if(i>0)break;c.setDate(c.getDate()-1)}streakEl.textContent=n}
+sess.addEventListener('change',e=>{const id=e.target.id.slice(2);done=e.target.checked?[...new Set([...done,id])]:done.filter(x=>x!==id);store.set(key,done);streak()});
+streak();
+const BASE={n:656,low:23,lowScore:29,timeLoss:7,fx:42,fxN:53,rating:1615};
+function drawStats(c){const b=BASE,x=c||b,w=v=>c?`<div class="was">Baseline: ${v}</div>`:'';
+const S=[{n:x.low+'%',l:'of games you drop under 30 seconds. Target: under 10%.',p:x.low/0.3,w:w(b.low+'%')},
+ {n:x.lowScore+'%',l:'your score in those low-clock games.',p:x.lowScore,w:w(b.lowScore+'%')},
+ {n:x.timeLoss+'%',l:'of games you lose on time.',p:x.timeLoss*5,w:w(b.timeLoss+'%')},
+ {n:x.fxN?x.fx+'%':'–',l:`score in the French Exchange as Black (${x.fxN} games).`,p:x.fx,w:w(b.fx+'%')},
+ {n:String(x.rating),l:'current 10-minute rating. Next stop: 1700.',p:(x.rating-1397)/(1700-1397)*100,w:w(b.rating)}];
+document.getElementById('stats').innerHTML=S.map(s=>`<div class="stat"><div class="n">${esc(s.n)}</div><div class="l">${esc(s.l)}</div>${s.w}<div class="bar"><i style="width:${Math.max(0,Math.min(100,s.p))}%"></i></div></div>`).join('');
+if(c)document.getElementById('statNote').textContent=`Based on ${c.n} 10-minute games from ${c.from} to ${c.to} that you loaded. Baseline: 656 games, May to Dec 2026.`;}
+function parse(txt){const out=[];for(const g of txt.split(/\r?\n(?=\[Event )/)){const tag=k=>(g.match(new RegExp('\\['+k+' "([^"]*)"\\]'))||[])[1]||'';
+ if(tag('TimeControl')!=='600'||(tag('Variant')&&tag('Variant')!=='Standard'))continue;
+ const me=tag('White').toLowerCase()===U?'w':tag('Black').toLowerCase()===U?'b':null;if(!me)continue;
+ const r=tag('Result'),res=r==='1/2-1/2'?'D':(r==='1-0')===(me==='w')?'W':'L';
+ const ck=[...g.matchAll(/\[%clk (\d+):(\d+):([\d.]+)\]/g)].map(m=>+m[1]*3600+ +m[2]*60+ +m[3]).filter((_,i)=>(i%2===0)===(me==='w'));
+ out.push({id:tag('Link')||tag('UTCDate')+tag('UTCTime')+tag('White')+tag('Black'),date:(tag('UTCDate')||tag('Date')).replace(/\./g,'-'),time:tag('UTCTime'),res,low:ck.length?Math.min(...ck):600,
+  tl:res==='L'&&/won on time/i.test(tag('Termination')),fx:me==='b'&&/French-Defense-Exchange/.test(tag('ECOUrl')),elo:+tag(me==='w'?'WhiteElo':'BlackElo')})}return out}
+function compute(gs){if(!gs.length)return null;gs.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const sc=a=>a.length?Math.round(100*a.reduce((s,g)=>s+(g.res==='W'?1:g.res==='D'?.5:0),0)/a.length):0;
+ const lo=gs.filter(g=>g.low<30),fx=gs.filter(g=>g.fx);
+ return{n:gs.length,low:Math.round(100*lo.length/gs.length),lowScore:sc(lo),timeLoss:Math.round(100*gs.filter(g=>g.tl).length/gs.length),fx:sc(fx),fxN:fx.length,rating:gs.at(-1).elo,from:gs[0].date,to:gs.at(-1).date}}
+let N=50;
+async function live(){const note=document.getElementById('statNote');try{
+ const arch=(await (await fetch(`https://api.chess.com/pub/player/${U}/games/archives`)).json()).archives.slice(-3);
+ let raw=[];for(const a of arch)raw.push(...(await (await fetch(a)).json()).games.filter(g=>g.rated&&g.rules==='chess'&&g.time_control==='600'));
+ raw.sort((a,b)=>a.end_time-b.end_time);
+ const gs=raw.map(g=>{const p=parse(g.pgn||'')[0];return p&&{...p,url:g.url,end:g.end_time}}).filter(Boolean);
+ const recent=gs.slice(-N),c=compute(recent);drawStats(c);
+ if(c)note.textContent=`Live: your last ${c.n} rated 10-minute games (${c.from} to ${c.to}), updated just now. Baseline: 656 games, May to Dec 2026.`;
+ const ls=gs.filter(g=>g.res==='L').slice(-3).reverse();
+ document.getElementById('losses').innerHTML=ls.length?ls.map(g=>`<a href="${g.url.startsWith('https://')?esc(g.url):'#'}" target="_blank" rel="noopener">${esc(new Date(g.end*1000).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}${g.tl?' · lost on time':''}${g.low<30?' · low clock':''}</a>`).join(''):'No recent losses. Nice.';
+ }catch(e){note.textContent='Could not reach Chess.com just now, so these are your baseline numbers. Reload to try again.';document.getElementById('losses').textContent='Unavailable right now.'}}
+drawStats(null);live();
+const QL=[['Puzzle themes','themes'],['Puzzle Storm','storm'],['Puzzle Streak','streak'],['Lichess Practice','practice'],['Opening explorer','explorer'],['Repertoire collection','coll'],['Play 10 min','play'],['Play on Lichess','lplay'],['My game archive','archive']];
+document.getElementById('links').innerHTML=QL.map(q=>`<a href="${L[q[1]]}" target="_blank" rel="noopener">${q[0]}</a>`).join('');
+let secs=1500,run=null;const clock=document.getElementById('clock'),sb=document.getElementById('tStart');
+const show=()=>{clock.textContent=String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0')};
+sb.onclick=()=>{if(run){clearInterval(run);run=null;sb.textContent='Start';return}run=setInterval(()=>{if(secs>0){secs--;show()}else{clearInterval(run);run=null;sb.textContent='Start'}},1000);sb.textContent='Pause'};
+const setT=m=>{clearInterval(run);run=null;sb.textContent='Start';secs=m*60;show()};
+document.getElementById('t25').onclick=()=>setT(25);document.getElementById('t60').onclick=()=>setT(60);
+}
+</script>
+</body></html>
