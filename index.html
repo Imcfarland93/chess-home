@@ -155,8 +155,8 @@ function compute(gs){if(!gs.length)return null;gs.sort((a,b)=>(a.date+a.time).lo
  return{n:gs.length,low:Math.round(100*lo.length/gs.length),lowScore:sc(lo),timeLoss:Math.round(100*gs.filter(g=>g.tl).length/gs.length),fx:sc(fx),fxN:fx.length,rating:gs.at(-1).elo,from:gs[0].date,to:gs.at(-1).date}}
 let N=50;
 async function live(){const note=document.getElementById('statNote');try{
- const arch=(await (await fetch(`https://api.chess.com/pub/player/${U}/games/archives`)).json()).archives.slice(-3);
- let raw=[];for(const a of arch)raw.push(...(await (await fetch(a)).json()).games.filter(g=>g.rated&&g.rules==='chess'&&g.time_control==='600'));
+ const arch=(await (await fetch(`https://api.chess.com/pub/player/${U}/games/archives`)).json()).archives.reverse().slice(0,24);
+ let raw=[];for(const a of arch){raw.push(...(await (await fetch(a)).json()).games.filter(g=>g.rated&&g.rules==='chess'&&g.time_control==='600'));if(raw.length>=N)break}
  raw.sort((a,b)=>a.end_time-b.end_time);
  const gs=raw.map(g=>{const p=parse(g.pgn||'')[0];return p&&{...p,url:g.url,end:g.end_time}}).filter(Boolean);
  const recent=gs.slice(-N),c=compute(recent);drawStats(c);
