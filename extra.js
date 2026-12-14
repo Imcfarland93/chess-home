@@ -145,7 +145,7 @@
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       const rr = flip ? 7 - r : r, cc = flip ? 7 - c : c, sq = 'abcdefgh'[cc] + (8 - rr), p = bd[rr][cc];
       const cls = ['sq', (rr + cc) % 2 ? 'd' : 'l', sq === sel ? 'sel' : '', tg.includes(sq) ? 'tg' : '', marks[sq] || ''].join(' ');
-      h += `<button class="${cls}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white' : 'black') + ' ' + p.type : ''}">${p ? `<span class="p${p.color}">${GL[p.type]}</span>` : ''}</button>`;
+      h += `<button class="${cls}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white' : 'black') + ' ' + p.type : ''}">${p ? `<span class="pc ${p.color}${p.type}"></span>` : ''}</button>`;
     }
     b.innerHTML = h;
   }
