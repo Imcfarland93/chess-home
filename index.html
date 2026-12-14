@@ -78,6 +78,60 @@ select{font:600 16px "Red Hat Text";min-height:44px;padding:6px 10px;border-radi
 </div></section>
 
 <style>
+.drillwrap{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:820px){.drillwrap{grid-template-columns:minmax(0,1fr)}}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;max-width:440px;border-radius:8px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.sq{border:0;padding:0;margin:0;aspect-ratio:1;font-size:clamp(26px,8.5vw,46px);line-height:1;display:grid;place-items:center;cursor:pointer;position:relative;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;min-height:0;border-radius:0}
+.sq.l{background:var(--sq)}.sq.d{background:var(--board)}
+.sq .pw{color:#fff;-webkit-text-stroke:1.2px #1b2620;paint-order:stroke}.sq .pb{color:#111}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--acc)}
+.sq.tg::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(232,163,58,.75);position:absolute}
+.sq.hl{box-shadow:inset 0 0 0 4px #e8452c}.sq.ok{box-shadow:inset 0 0 0 4px #4fc16a}
+.sq:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.dinfo h3{font-size:22px;margin-bottom:8px}
+.dmsg{font-size:17px;margin:10px 0;min-height:52px}
+.dmeta{color:var(--mut);font-size:14px}
+.dbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pill{display:inline-block;background:var(--acc);color:#1b2620;font-weight:700;border-radius:20px;padding:3px 12px;font-size:14px}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;background:var(--board);width:0}
+</style>
+<section id="drills" style="padding-top:0"><div class="wrap">
+<h2>Drills from your losses</h2>
+<div class="drillwrap">
+<div class="board" id="board" aria-label="Drill board"></div>
+<div class="dinfo"><span class="pill" id="due">Preparing…</span>
+<h3 id="dq" style="margin-top:12px">Find the best move</h3>
+<div class="dmsg" id="dmsg">The engine is going through your recent losses to find the move where each one turned. The first drills appear in a minute or two.</div>
+<div class="dbtns"><button class="alt" id="dShow">Show answer</button><button id="dNext">Next position</button></div>
+<div class="dmeta" id="dmeta"></div>
+<div class="prog"><i id="dprog"></i></div><div class="dmeta" id="dstat" style="margin-top:6px"></div>
+</div></div></div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+#clockSvg{width:100%;height:220px;display:block}
+.cap{font-size:15px;margin-top:8px}
+.trow{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:7px 0}
+.trow .tb{height:18px;background:var(--line);border-radius:4px;position:relative;overflow:hidden}
+.trow .tb i{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:4px}
+.trow .tb s{position:absolute;top:0;bottom:0;width:2px;background:var(--board)}
+.trow b{text-align:right}
+.box select{min-height:40px;font-size:15px;border-width:1px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{font-weight:700;color:var(--mut);font-size:14px}
+td .sb{display:inline-block;height:8px;border-radius:4px;background:var(--acc);vertical-align:middle;margin-left:6px}
+</style>
+<section style="padding-top:0"><div class="wrap">
+<div class="two">
+<div class="box"><div class="sh" style="margin-bottom:10px"><h3 style="margin:0">Where your clock went</h3><select id="cgSel" aria-label="Pick a game"></select></div>
+<svg id="clockSvg" role="img" aria-label="Clock remaining by move"></svg><div class="cap" id="cgCap">Loading…</div></div>
+<div class="box"><h3>Is the fix working?</h3><div class="dmeta" style="margin-bottom:8px">Share of games where you dropped under 30 seconds, per 50 games. The line marks the 10% target.</div><div id="trend">Loading…</div></div>
+</div>
+<div class="box" style="margin-top:18px"><h3>Openings: your recent scores</h3><div class="dmeta" style="margin-bottom:8px">Last 150 rated 10-minute games, openings with 4+ games, worst first.</div><div class="scroll"><table id="opTable"></table></div></div>
+</div></section>
+
+<style>
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
 .box h3{font-size:19px;margin-bottom:10px}
@@ -101,6 +155,8 @@ select{font:600 16px "Red Hat Text";min-height:44px;padding:6px 10px;border-radi
 <div class="box"><h3>Quick links</h3><div class="links" id="links"></div></div>
 </div></div></section>
 
+<script src="chess.js"></script>
+<script src="extra.js"></script>
 <script>
 {
 const U='9imcfarland93';
@@ -119,8 +175,9 @@ const B={
  game:m=>({t:'One rated 10-minute game, on budget',s:'Use the two rules. Afterward, find the one move that changed the result.',u:L.play,g:'Play',m}),
  end:m=>({t:'Endgames: one Lichess Practice topic',s:'Basic rook endgames or king-and-pawn first.',u:L.practice,g:'Open practice',m}),
  rev:m=>({t:m>=30?'Review 2 recent losses':'Review your latest loss',s:'Your thoughts first, engine second. Note the move where it turned.',u:'#losses',g:'See latest losses',m}),
+ drill:m=>({t:'Drills from your own losses',s:'Clear the positions due today. These are the exact moments your recent games turned.',u:'#drills',g:'Go to drills',m}),
  slow:m=>({t:'One 15|10 game on Lichess',s:'Slower game to practice calculating. Review it right after.',u:L.lplay,g:'Play on Lichess',m})};
-const PLAN={15:[['tac',10],['op',5]],20:[['tac',12],['op',8]],30:[['tac',10],['op',5],['game',15]],45:[['tac',15],['op',10],['game',20]],60:[['tac',15],['op',10],['game',20],['end',15]],90:[['tac',20],['op',10],['game',20],['rev',20],['end',20]],120:[['tac',20],['op',15],['rev',30],['end',20],['slow',35]]};
+const PLAN={15:[['drill',5],['tac',5],['op',5]],20:[['drill',5],['tac',10],['op',5]],30:[['drill',5],['tac',5],['op',5],['game',15]],45:[['drill',5],['tac',10],['op',10],['game',20]],60:[['drill',10],['tac',10],['op',10],['game',20],['end',10]],90:[['drill',10],['tac',15],['op',10],['game',20],['rev',15],['end',20]],120:[['drill',10],['tac',15],['op',15],['rev',25],['end',20],['slow',35]]};
 const sel=document.getElementById('mins');
 sel.value=String(store.get(key+'-m')||(dow%6===0?60:30));
 let done=store.get(key)||[];
@@ -149,18 +206,19 @@ function parse(txt){const out=[];for(const g of txt.split(/\r?\n(?=\[Event )/)){
  const r=tag('Result'),res=r==='1/2-1/2'?'D':(r==='1-0')===(me==='w')?'W':'L';
  const ck=[...g.matchAll(/\[%clk (\d+):(\d+):([\d.]+)\]/g)].map(m=>+m[1]*3600+ +m[2]*60+ +m[3]).filter((_,i)=>(i%2===0)===(me==='w'));
  out.push({id:tag('Link')||tag('UTCDate')+tag('UTCTime')+tag('White')+tag('Black'),date:(tag('UTCDate')||tag('Date')).replace(/\./g,'-'),time:tag('UTCTime'),res,low:ck.length?Math.min(...ck):600,
-  tl:res==='L'&&/won on time/i.test(tag('Termination')),fx:me==='b'&&/French-Defense-Exchange/.test(tag('ECOUrl')),elo:+tag(me==='w'?'WhiteElo':'BlackElo')})}return out}
+  me,eco:(tag('ECOUrl').split('/openings/')[1]||'').split('-').slice(0,3).join(' '),pgn:g,tl:res==='L'&&/won on time/i.test(tag('Termination')),fx:me==='b'&&/French-Defense-Exchange/.test(tag('ECOUrl')),elo:+tag(me==='w'?'WhiteElo':'BlackElo')})}return out}
 function compute(gs){if(!gs.length)return null;gs.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const sc=a=>a.length?Math.round(100*a.reduce((s,g)=>s+(g.res==='W'?1:g.res==='D'?.5:0),0)/a.length):0;
  const lo=gs.filter(g=>g.low<30),fx=gs.filter(g=>g.fx);
  return{n:gs.length,low:Math.round(100*lo.length/gs.length),lowScore:sc(lo),timeLoss:Math.round(100*gs.filter(g=>g.tl).length/gs.length),fx:sc(fx),fxN:fx.length,rating:gs.at(-1).elo,from:gs[0].date,to:gs.at(-1).date}}
 let N=50;
 async function live(){const note=document.getElementById('statNote');try{
- const arch=(await (await fetch(`https://api.chess.com/pub/player/${U}/games/archives`)).json()).archives.reverse().slice(0,24);
- let raw=[];for(const a of arch){raw.push(...(await (await fetch(a)).json()).games.filter(g=>g.rated&&g.rules==='chess'&&g.time_control==='600'));if(raw.length>=N)break}
+ const arch=(await (await fetch(`https://api.chess.com/pub/player/${U}/games/archives`)).json()).archives.filter(a=>a.split('/').slice(-2).join('')>='202605').reverse();
+ let raw=[];for(const a of arch){raw.push(...(await (await fetch(a)).json()).games.filter(g=>g.rated&&g.rules==='chess'&&g.time_control==='600'));}
  raw.sort((a,b)=>a.end_time-b.end_time);
  const gs=raw.map(g=>{const p=parse(g.pgn||'')[0];return p&&{...p,url:g.url,end:g.end_time}}).filter(Boolean);
  const recent=gs.slice(-N),c=compute(recent);drawStats(c);
  if(c)note.textContent=`Live: your last ${c.n} rated 10-minute games (${c.from} to ${c.to}), updated just now. Baseline: 656 games, May to Dec 2026.`;
+ if(window.onGames)window.onGames(gs);
  const ls=gs.filter(g=>g.res==='L').slice(-3).reverse();
  document.getElementById('losses').innerHTML=ls.length?ls.map(g=>`<a href="${g.url.startsWith('https://')?esc(g.url):'#'}" target="_blank" rel="noopener">${esc(new Date(g.end*1000).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}${g.tl?' · lost on time':''}${g.low<30?' · low clock':''}</a>`).join(''):'No recent losses. Nice.';
  }catch(e){note.textContent='Could not reach Chess.com just now, so these are your baseline numbers. Reload to try again.';document.getElementById('losses').textContent='Unavailable right now.'}}
