@@ -93,18 +93,30 @@ select{font:600 16px "Red Hat Text";min-height:44px;padding:6px 10px;border-radi
 .dmeta{color:var(--mut);font-size:14px}
 .dbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pill{display:inline-block;background:var(--acc);color:#1b2620;font-weight:700;border-radius:20px;padding:3px 12px;font-size:14px}
+#dtime:empty{display:none}
 .prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:12px}.prog i{display:block;height:100%;background:var(--board);width:0}
 </style>
 <section id="drills" style="padding-top:0"><div class="wrap">
 <h2>Drills from your losses</h2>
 <div class="drillwrap">
 <div class="board" id="board" aria-label="Drill board"></div>
-<div class="dinfo"><span class="pill" id="due">Preparing…</span>
+<div class="dinfo"><div class="sh"><span><span class="pill" id="due">Preparing…</span> <span class="pill" id="dtime" style="background:#e8452c;color:#fff"></span></span><label>Timer: <select id="dTimer"><option value="0">Off</option><option value="15">15s</option><option value="30">30s</option><option value="60">60s</option></select></label></div>
 <h3 id="dq" style="margin-top:12px">Find the best move</h3>
 <div class="dmsg" id="dmsg">The engine is going through your recent losses to find the move where each one turned. The first drills appear in a minute or two.</div>
 <div class="dbtns"><button class="alt" id="dShow">Show answer</button><button id="dNext">Next position</button></div>
 <div class="dmeta" id="dmeta"></div>
 <div class="prog"><i id="dprog"></i></div><div class="dmeta" id="dstat" style="margin-top:6px"></div>
+</div></div></div></section>
+
+<section id="openings" style="padding-top:0"><div class="wrap">
+<h2>Opening practice</h2>
+<div class="drillwrap">
+<div class="board" id="oboard" aria-label="Opening board"></div>
+<div class="dinfo"><span class="pill" id="odue">…</span>
+<h3 id="oq" style="margin-top:12px">Your lines</h3>
+<div class="dmsg" id="omsg">The board plays White. You answer with your repertoire moves.</div>
+<div class="dbtns"><button class="alt" id="oHint">Hint</button><button id="oNext">Next line</button></div>
+<ul id="olist" style="margin:14px 0 0;padding-left:20px;font-size:15px"></ul>
 </div></div></div></section>
 
 <style>
@@ -155,9 +167,9 @@ td .sb{display:inline-block;height:8px;border-radius:4px;background:var(--acc);v
 <div class="box"><h3>Quick links</h3><div class="links" id="links"></div></div>
 </div></div></section>
 
-<link rel="stylesheet" href="pieces.css?v=5">
+<link rel="stylesheet" href="pieces.css?v=6">
 <script src="chess.js"></script>
-<script src="extra.js?v=5"></script>
+<script src="extra.js?v=6"></script>
 <script>
 {
 const U='9imcfarland93';
@@ -172,7 +184,7 @@ document.getElementById('today').textContent=d.toLocaleDateString(undefined,{wee
 const t=tact[dow],op=open[dow]||(dow===6?open[1]:open[2]);
 const B={
  tac:m=>({t:'Tactics: '+t[0],s:'Untimed. Before every move, check all checks, captures and threats for both sides.',u:L[t[1]],g:'Open puzzles',m}),
- op:m=>({t:'Openings: '+op[0],s:op[1],u:L.coll,g:'Open collection',m}),
+ op:m=>({t:'Openings: your lines due today',s:'The board plays White, you answer from memory. New lines show the move first.',u:'#openings',g:'Practice openings',m}),
  game:m=>({t:'One rated 10-minute game, on budget',s:'Use the two rules. Afterward, find the one move that changed the result.',u:L.play,g:'Play',m}),
  end:m=>({t:'Endgames: one Lichess Practice topic',s:'Basic rook endgames or king-and-pawn first.',u:L.practice,g:'Open practice',m}),
  rev:m=>({t:m>=30?'Review 2 recent losses':'Review your latest loss',s:'Your thoughts first, engine second. Note the move where it turned.',u:'#losses',g:'See latest losses',m}),
@@ -224,7 +236,7 @@ async function live(){const note=document.getElementById('statNote');try{
  document.getElementById('losses').innerHTML=ls.length?ls.map(g=>`<a href="${g.url.startsWith('https://')?esc(g.url):'#'}" target="_blank" rel="noopener">${esc(new Date(g.end*1000).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}${g.tl?' · lost on time':''}${g.low<30?' · low clock':''}</a>`).join(''):'No recent losses. Nice.';
  }catch(e){note.textContent='Could not reach Chess.com just now, so these are your baseline numbers. Reload to try again.';document.getElementById('losses').textContent='Unavailable right now.'}}
 drawStats(null);live();
-const QL=[['Puzzle themes','themes'],['Puzzle Storm','storm'],['Puzzle Streak','streak'],['Lichess Practice','practice'],['Opening explorer','explorer'],['Repertoire collection','coll'],['Play 10 min','play'],['Play on Lichess','lplay'],['My game archive','archive']];
+const QL=[['Puzzle themes','themes'],['Puzzle Storm','storm'],['Puzzle Streak','streak'],['Lichess Practice','practice'],['Opening explorer','explorer'],['Play 10 min','play'],['Play on Lichess','lplay'],['My game archive','archive']];
 document.getElementById('links').innerHTML=QL.map(q=>`<a href="${L[q[1]]}" target="_blank" rel="noopener">${q[0]}</a>`).join('');
 let secs=1500,run=null;const clock=document.getElementById('clock'),sb=document.getElementById('tStart');
 const show=()=>{clock.textContent=String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0')};

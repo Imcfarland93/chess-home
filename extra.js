@@ -95,13 +95,13 @@
   }
   function evalFen(fen, depth) {
     return new Promise(res => {
-      let sc = 0, mate = null;
+      let sc = 0, mate = null, pv = '';
       listener = l => {
         const m = l.match(/ score (cp|mate) (-?\d+)/);
-        if (m) { if (m[1] === 'cp') { sc = +m[2]; mate = null; } else mate = +m[2]; }
+        if (m) { if (m[1] === 'cp') { sc = +m[2]; mate = null; } else mate = +m[2]; const p = l.match(/ pv (.*)$/); if (p) pv = p[1]; }
         if (l.startsWith('bestmove')) {
           listener = null;
-          res({ s: mate !== null ? (mate > 0 ? 10000 - mate : -10000 - mate) : sc, bm: l.split(' ')[1] });
+          res({ s: mate !== null ? (mate > 0 ? 10000 - mate : -10000 - mate) : sc, bm: l.split(' ')[1], pv });
         }
       };
       engine().postMessage('position fen ' + fen);
@@ -110,6 +110,7 @@
   }
   const clamp = s => Math.max(-1500, Math.min(1500, s));
 
+  // Finds up to 3 turning points in a game, keeping only ones a quick look doesn't solve.
   async function analyze(g, onPos) {
     const C = new Chess(), fens = [C.fen()], mv = [];
     for (const s of sanList(g.pgn)) { const r = C.move(s, { sloppy: true }); if (!r) break; fens.push(C.fen()); mv.push(r); }
@@ -117,72 +118,119 @@
     for (let i = 6; i < fens.length; i++) {
       const r = await evalFen(fens[i], 11);
       const stm = fens[i].split(' ')[1];
-      ev[i] = { s: clamp(stm === g.me ? r.s : -r.s), bm: r.bm };
-      onPos(i / fens.length);
+      ev[i] = { s: clamp(stm === g.me ? r.s : -r.s), bm: r.bm, pv: r.pv };
+      onPos(i / fens.length * .85);
     }
-    let best = null;
+    const cands = [];
     for (let i = 6; i < mv.length; i++) {
-      if (fens[i].split(' ')[1] !== g.me || !ev[i] || !ev[i + 1]) continue;
+      if (fens[i].split(' ')[1] !== g.me || !ev[i] || !ev[i + 1] || !ev[i].bm) continue;
       const drop = ev[i].s - ev[i + 1].s, played = mv[i].from + mv[i].to;
-      if (ev[i].s > -300 && drop >= 150 && ev[i].bm && ev[i].bm.slice(0, 4) !== played && (!best || drop > best.drop))
-        best = { id: g.url + '#' + i, fen: fens[i], bm: ev[i].bm, played: mv[i].san, drop, me: g.me, url: g.url, end: g.end };
+      if (ev[i].s > -300 && drop >= 150 && ev[i].bm.slice(0, 4) !== played)
+        cands.push({ id: g.url + '#' + i, fen: fens[i], bm: ev[i].bm, pv: ev[i].pv, played: mv[i].san, drop, me: g.me, url: g.url, end: g.end, prev: mv[i - 1] });
     }
-    return best;
+    cands.sort((a, b) => b.drop - a.drop);
+    const out = [];
+    for (const c of cands.slice(0, 3)) {
+      const quick = await evalFen(c.fen, 3);
+      const recapture = c.prev && c.prev.captured && c.bm.slice(2, 4) === c.prev.to;
+      if (quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4) && recapture) continue; // trivial recapture
+      c.hard = !(quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4));
+      delete c.prev;
+      out.push(c);
+    }
+    onPos(1);
+    return out;
   }
+
+  /* ---------- board ---------- */
+  function makeBoard(el, onMove) {
+    const st = { C: null, flip: false, marks: {}, sel: null, lock: false };
+    function draw() {
+      if (!st.C) { el.innerHTML = ''; return; }
+      const bd = st.C.board(), tg = st.sel ? st.C.moves({ square: st.sel, verbose: true }).map(m => m.to) : [];
+      let h = '';
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const rr = st.flip ? 7 - r : r, cc = st.flip ? 7 - c : c, sq = 'abcdefgh'[cc] + (8 - rr), p = bd[rr][cc];
+        const cls = ['sq', (rr + cc) % 2 ? 'd' : 'l', sq === st.sel ? 'sel' : '', tg.includes(sq) ? 'tg' : '', st.marks[sq] || ''].join(' ');
+        h += `<button class="${cls}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white' : 'black') + ' ' + p.type : ''}">${p ? `<span class="pc ${p.color}${p.type}"></span>` : ''}</button>`;
+      }
+      el.innerHTML = h;
+    }
+    el.addEventListener('click', e => {
+      const t = e.target.closest('.sq'); if (!t || !st.C || st.lock) return;
+      const sq = t.dataset.sq;
+      if (st.sel && st.C.moves({ square: st.sel, verbose: true }).some(m => m.to === sq)) {
+        const from = st.sel; st.sel = null; onMove(from, sq); draw(); return;
+      }
+      const p = st.C.get(sq);
+      st.sel = p && p.color === st.C.turn() ? (st.sel === sq ? null : sq) : null;
+      draw();
+    });
+    return { st, draw, set(o) { Object.assign(st, { sel: null }, o); draw(); } };
+  }
+  const sanOf = (fen, uci) => { const T = new Chess(fen), m = T.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }); return m ? m.san : uci; };
+  function pvSan(fen, pv, n) {
+    const T = new Chess(fen), out = [];
+    for (const u of (pv || '').split(' ').slice(0, n)) { const m = u && T.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' }); if (!m) break; out.push(m.san); }
+    return out.join(' ');
+  }
+  const mark = (uci, cls) => ({ [uci.slice(0, 2)]: cls, [uci.slice(2, 4)]: cls });
 
   /* ---------- drills ---------- */
-  const GL = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-  let an = store.get('ch-an') || {}, srs = store.get('ch-srs') || {};
-  let cur = null, C = null, sel = null, done = false, marks = {}, queue = [], extra = false;
-  const deck = () => Object.values(an).filter(Boolean);
+  let an = store.get('ch-an2') || {}, srs = store.get('ch-srs') || {};
+  let cur = null, done = false, extra = false, tick = null, left = 0;
+  const pref = store.get('ch-dtimer');
+  const tsel = $('dTimer'); tsel.value = pref == null ? '30' : String(pref);
+  tsel.onchange = () => { store.set('ch-dtimer', +tsel.value); if (cur && !done) startTimer(); };
+  const deck = () => Object.values(an).flat().filter(Boolean);
   const isDue = d => !srs[d.id] || srs[d.id].due <= today();
+  const DB = makeBoard($('board'), (from, to) => {
+    const C = DB.st.C, m = C.move({ from, to, promotion: 'q' });
+    const ok = m.from + m.to === cur.bm.slice(0, 4);
+    grade(ok); reveal(ok, m.san);
+  });
 
-  function drawBoard() {
-    const b = $('board');
-    if (!C) { b.innerHTML = ''; return; }
-    const flip = cur.me === 'b', bd = C.board(), tg = sel ? C.moves({ square: sel, verbose: true }).map(m => m.to) : [];
-    let h = '';
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-      const rr = flip ? 7 - r : r, cc = flip ? 7 - c : c, sq = 'abcdefgh'[cc] + (8 - rr), p = bd[rr][cc];
-      const cls = ['sq', (rr + cc) % 2 ? 'd' : 'l', sq === sel ? 'sel' : '', tg.includes(sq) ? 'tg' : '', marks[sq] || ''].join(' ');
-      h += `<button class="${cls}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white' : 'black') + ' ' + p.type : ''}">${p ? `<span class="pc ${p.color}${p.type}"></span>` : ''}</button>`;
-    }
-    b.innerHTML = h;
-  }
-  function sanOf(fen, uci) {
-    const T = new Chess(fen), m = T.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
-    return m ? m.san : uci;
+  function stopTimer() { clearInterval(tick); tick = null; $('dtime').textContent = ''; }
+  function startTimer() {
+    stopTimer(); left = +tsel.value; if (!left) return;
+    $('dtime').textContent = left + 's';
+    tick = setInterval(() => {
+      left--; $('dtime').textContent = left + 's';
+      if (left <= 0) { stopTimer(); if (!done) { grade(false); reveal(false, null, true); } }
+    }, 1000);
   }
   function grade(ok) {
+    stopTimer();
     const s = srs[cur.id] || { b: 0 };
     s.b = ok ? Math.min(s.b + 1, 4) : 0;
     s.due = today() + [1, 3, 7, 21, 60][s.b];
     srs[cur.id] = s; store.set('ch-srs', srs);
-    done = true; updateDue();
+    done = true; DB.st.lock = true; updateDue();
   }
-  function reveal(ok, youSan) {
-    const best = sanOf(cur.fen, cur.bm);
-    marks = {}; marks[cur.bm.slice(0, 2)] = 'ok'; marks[cur.bm.slice(2, 4)] = 'ok';
-    $('dmsg').innerHTML = ok ? `<b>Yes, ${esc(best)}.</b> That's the engine's top move. This one comes back in a few days.`
-      : `${youSan ? 'You chose ' + esc(youSan) + '. ' : ''}<b>The best move was ${esc(best)}</b> (shown in green). In the game you played ${esc(cur.played)}. This one comes back tomorrow.`;
-    if (!ok) { C = new Chess(cur.fen); }
-    drawBoard();
+  function reveal(ok, youSan, timeout) {
+    const best = sanOf(cur.fen, cur.bm), line = pvSan(cur.fen, cur.pv, 5);
+    if (!ok) DB.st.C = new Chess(cur.fen);
+    DB.set({ marks: mark(cur.bm, 'ok') });
+    $('dmsg').innerHTML = (ok ? `<b>Yes, ${esc(best)}.</b> ` : `${timeout ? 'Out of time. ' : youSan ? 'You chose ' + esc(youSan) + '. ' : ''}<b>Best was ${esc(best)}</b> (green). In the game you played ${esc(cur.played)}. `) +
+      (line ? `<br>Engine line: ${esc(line)}` : '') + `<br><span class="dmeta">${ok ? 'Comes back in a few days.' : 'Comes back tomorrow.'}</span>`;
   }
   function show(d) {
-    cur = d; C = new Chess(d.fen); sel = null; done = false; marks = {};
+    cur = d; done = false;
+    DB.set({ C: new Chess(d.fen), flip: d.me === 'b', marks: {}, lock: false });
     $('dq').textContent = `Find the best move for ${d.me === 'w' ? 'White' : 'Black'}`;
-    $('dmsg').textContent = 'Click a piece, then the square to move it to. Take your time: this is the position where the game turned.';
-    $('dmeta').innerHTML = `From your loss on ${esc(new Date(d.end * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <a href="${d.url.startsWith('https://') ? esc(d.url) : '#'}" target="_blank" rel="noopener">Open the game</a>`;
-    drawBoard();
+    $('dmsg').textContent = d.hard ? 'A position where your game turned. The obvious move isn\'t the answer here.' : 'A position where your game turned.';
+    $('dmeta').innerHTML = `From your game on ${esc(new Date(d.end * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}. <a href="${d.url.startsWith('https://') ? esc(d.url) : '#'}" target="_blank" rel="noopener">Open the game</a>`;
+    startTimer();
   }
   function next() {
-    const due = deck().filter(isDue).sort((a, b) => ((srs[a.id] || {}).due || 0) - ((srs[b.id] || {}).due || 0));
-    let pool = due.length ? due : (extra ? deck() : []);
+    const ord = (a, b) => (b.hard - a.hard) || (((srs[a.id] || {}).due || 0) - ((srs[b.id] || {}).due || 0));
+    const due = deck().filter(isDue).sort(ord);
+    let pool = due.length ? due : (extra ? deck().sort(() => Math.random() - .5) : []);
     if (!pool.length) {
-      cur = null; C = null; drawBoard();
+      stopTimer(); cur = null; DB.set({ C: null });
       const n = deck().length;
       $('dq').textContent = n ? 'All caught up' : 'No drills yet';
-      $('dmsg').textContent = n ? `Nothing is due today. Your deck has ${n} position${n === 1 ? '' : 's'}. Press "Next position" to practice anyway.` : 'Drills appear here as the engine finishes going through your losses.';
+      $('dmsg').textContent = n ? `Nothing is due today. Your deck has ${n} position${n === 1 ? '' : 's'}. Press "Next position" to practice anyway.` : 'Drills appear here as the engine finishes going through your games.';
       $('dmeta').textContent = '';
       if (n) extra = true;
       return;
@@ -190,43 +238,98 @@
     if (cur && pool.length > 1) pool = pool.filter(d => d.id !== cur.id);
     show(pool[0]);
   }
-  function updateDue() {
-    const n = deck().filter(isDue).length;
-    $('due').textContent = n ? `${n} due today` : 'All caught up';
-  }
-  $('board').addEventListener('click', e => {
-    const t = e.target.closest('.sq'); if (!t || !C || done) return;
-    const sq = t.dataset.sq;
-    if (sel && C.moves({ square: sel, verbose: true }).some(m => m.to === sq)) {
-      const m = C.move({ from: sel, to: sq, promotion: 'q' }); sel = null;
-      const ok = m.from + m.to === cur.bm.slice(0, 4);
-      grade(ok); reveal(ok, m.san); return;
-    }
-    const p = C.get(sq);
-    sel = p && p.color === C.turn() ? (sel === sq ? null : sq) : null;
-    drawBoard();
-  });
+  function updateDue() { const n = deck().filter(isDue).length; $('due').textContent = n ? `${n} due today` : 'All caught up'; }
   $('dShow').onclick = () => { if (!cur || done) return; grade(false); reveal(false, null); };
   $('dNext').onclick = () => next();
 
   async function buildDeck(gs) {
-    const losses = gs.filter(g => g.res === 'L' && g.url).slice(-15).reverse();
-    const todo = losses.filter(g => !(g.url in an));
-    const total = todo.length;
-    const stat = () => $('dstat').textContent = total ? `Engine: ${total - todo.length} of ${total} recent losses analyzed · ${deck().length} positions in your deck` : `${deck().length} positions in your deck from your last ${losses.length} losses`;
+    const src = gs.filter(g => g.res !== 'W' && g.url).slice(-25).reverse();
+    const todo = src.filter(g => !(g.url in an)), total = todo.length;
+    const stat = () => $('dstat').textContent = todo.length
+      ? `Engine: ${total - todo.length} of ${total} recent games analyzed · ${deck().length} positions so far. Keep this page open to finish.`
+      : `${deck().length} positions in your deck from your last ${src.length} losses and draws.`;
     updateDue(); stat();
     if (deck().length) next();
     while (todo.length) {
-      const g = todo.shift();
-      let d = null;
-      try { d = await analyze(g, f => { $('dprog').style.width = ((total - todo.length - 1 + f) / total * 100) + '%'; }); } catch (e) { d = null; }
-      an[g.url] = d; store.set('ch-an', an);
-      $('dprog').style.width = ((total - todo.length) / total * 100) + '%';
+      const g = todo[0];
+      let d = [];
+      try { d = await analyze(g, f => { $('dprog').style.width = ((total - todo.length + f) / total * 100) + '%'; }); } catch (e) { d = []; }
+      todo.shift();
+      an[g.url] = d; store.set('ch-an2', an);
       stat(); updateDue();
-      if (!cur && d) next();
+      if (!cur && d.length) next();
     }
+    $('dprog').style.width = '100%';
     if (!cur) next();
   }
+
+  /* ---------- opening practice ---------- */
+  const LINES = [
+    { n: 'French Exchange: main line', m: 'e4 e6 d4 d5 exd5 exd5 Nf3 Bd6 Bd3 Ne7 O-O O-O Re1 Bf5 Bxf5 Nxf5', note: 'Equal and comfortable. Next: …Re8, …Nd7 or …Nc6, …Qf6.' },
+    { n: 'French Exchange: 4.c4', m: 'e4 e6 d4 d5 exd5 exd5 c4 Nf6 Nc3 Be7', note: 'Develop, castle, then pressure White\'s isolated d4 pawn.' },
+    { n: 'French Exchange: 4.Bd3', m: 'e4 e6 d4 d5 exd5 exd5 Bd3 Bd6 Nf3 Ne7 O-O O-O Re1 Bf5', note: 'Same setup: trade off White\'s good bishop with …Bf5.' },
+    { n: 'London: 5.Qb3 main line', m: 'd4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qb3 c4 Qc2 Bf5 Qc1 e6 Nf3 Nf6', note: 'Black is comfortable. Castle, then think about …b5-b4.' },
+    { n: 'London: 5.Qc2', m: 'd4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qc2 Nf6 Nf3 Bg4', note: 'Develop with tempo, then …e6 and castle.' },
+    { n: 'London: 4.Nf3', m: 'd4 d5 Bf4 c5 e3 Nc6 Nf3 Qb6 Qc1 Bg4', note: 'Pressure on b2 forced Qc1. Now …e6, …Nf6.' },
+    { n: 'Slow 1.d4 (Colle-style)', m: 'd4 d5 Nf3 Nf6 e3 Bf5 Bd3 e6 O-O c5', note: 'Bishop out before …e6, then hit the center with …c5.' }
+  ].map(l => ({ ...l, mv: l.m.split(' '), me: 'b' }));
+  let osrs = store.get('ch-osrs') || {}, ol = null, oi = 0, omiss = 0, oexp = null, oextra = false;
+  const oDue = l => !osrs[l.n] || osrs[l.n].due <= today();
+  const clean = s => s.replace(/[+#]/g, '');
+  const OB = makeBoard($('oboard'), (from, to) => {
+    const C = OB.st.C, m = C.move({ from, to, promotion: 'q' });
+    if (clean(m.san) === clean(ol.mv[oi])) { oi++; OB.st.marks = {}; ostep(); return; }
+    C.undo(); omiss++;
+    const T = new Chess(C.fen()), e = T.move(ol.mv[oi]);
+    OB.set({ marks: mark(e.from + e.to, 'ok') });
+    $('omsg').innerHTML = `Not ${esc(m.san)}. In this line you play <b>${esc(ol.mv[oi])}</b> (green). Play it to continue.`;
+  });
+  function ostep() {
+    const C = OB.st.C;
+    if (oi >= ol.mv.length) return ofinish();
+    if (C.turn() !== ol.me) {
+      OB.st.lock = true; OB.draw();
+      setTimeout(() => { C.move(ol.mv[oi]); oi++; OB.st.lock = false; OB.draw(); ostep(); }, 450);
+      return;
+    }
+    const isNew = !osrs[ol.n], T = new Chess(C.fen()), e = T.move(ol.mv[oi]);
+    OB.set({ marks: isNew ? mark(e.from + e.to, 'ok') : {} });
+    $('omsg').textContent = isNew ? 'New line: play the move shown in green. Next time you\'ll do it from memory.' : 'Your move.';
+  }
+  function ofinish() {
+    const s = osrs[ol.n] || { b: -1 }, ok = omiss === 0;
+    s.b = ok ? Math.min(s.b + 1, 4) : 0; s.due = today() + [1, 2, 4, 10, 30][s.b];
+    osrs[ol.n] = s; store.set('ch-osrs', osrs);
+    OB.st.lock = true; OB.draw();
+    $('omsg').innerHTML = `<b>${ok ? 'Clean run.' : omiss + ' slip' + (omiss > 1 ? 's' : '') + '.'}</b> ${esc(ol.note)}<br><span class="dmeta">${ok ? 'Next review in ' + [1, 2, 4, 10, 30][s.b] + ' day' + (s.b ? 's' : '') + '.' : 'Comes back tomorrow.'}</span>`;
+    orender();
+  }
+  function onext() {
+    let pool = LINES.filter(oDue).sort((a, b) => (((osrs[a.n] || {}).due) || 0) - (((osrs[b.n] || {}).due) || 0));
+    if (!pool.length && !oextra) {
+      oextra = true; ol = null; OB.set({ C: null });
+      $('oq').textContent = 'All lines done for today';
+      $('omsg').textContent = 'Press "Next line" to run one anyway.';
+      return;
+    }
+    if (!pool.length) pool = LINES.filter(l => !ol || l.n !== ol.n).sort(() => Math.random() - .5);
+    ol = pool[0]; oi = 0; omiss = 0;
+    $('oq').textContent = ol.n;
+    OB.set({ C: new Chess(), flip: ol.me === 'b', marks: {}, lock: false });
+    ostep();
+  }
+  function orender() {
+    const n = LINES.filter(oDue).length;
+    $('odue').textContent = n ? `${n} line${n > 1 ? 's' : ''} due today` : 'All caught up';
+    $('olist').innerHTML = LINES.map(l => { const s = osrs[l.n]; return `<li>${esc(l.n)} <span class="dmeta">· ${!s ? 'new' : oDue(l) ? 'due' : 'next in ' + (s.due - today()) + 'd'}</span></li>`; }).join('');
+  }
+  $('oNext').onclick = onext;
+  $('oHint').onclick = () => {
+    if (!ol || oi >= ol.mv.length || OB.st.C.turn() !== ol.me) return;
+    omiss++; const T = new Chess(OB.st.C.fen()), e = T.move(ol.mv[oi]);
+    OB.set({ marks: mark(e.from + e.to, 'ok') });
+  };
+  if (typeof Chess === 'function') { orender(); onext(); }
 
   window.onGames = gs => {
     try { clockGraph(gs); } catch (e) { $('cgCap').textContent = 'Could not draw the clock graph.'; }
