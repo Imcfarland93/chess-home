@@ -36,7 +36,7 @@
     for (const s of [0, 120, 300, 600]) grid += `<line x1="${pl}" x2="${W - pr}" y1="${y(s)}" y2="${y(s)}" stroke="${ink}" stroke-opacity=".12"/><text x="${pl - 6}" y="${y(s) + 4}" text-anchor="end" font-size="11" fill="${ink}" fill-opacity=".6">${fmt(s)}</text>`;
     for (let m = 10; m < n; m += 10) grid += `<text x="${x(m - 1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${ink}" fill-opacity=".6">${m}</text>`;
     grid += `<line x1="${pl}" x2="${W - pr}" y1="${y(30)}" y2="${y(30)}" stroke="#e8452c" stroke-dasharray="4 4"/><text x="${W - pr}" y="${y(30) - 4}" text-anchor="end" font-size="11" fill="#e8452c">30s</text>`;
-    grid += `<circle cx="${x(29)}" cy="${y(120)}" r="5" fill="none" stroke="#3f6b4f" stroke-width="2.5"/><text x="${x(29) + 8}" y="${y(120) - 6}" font-size="11" fill="${ink}" fill-opacity=".8">target: 2:00 at move 30</text>`;
+    grid += `<circle cx="${x(29)}" cy="${y(120)}" r="5" fill="none" stroke="#3f6b4f" stroke-width="2.5"/><text x="${x(29) - 8}" y="${y(120) - 8}" text-anchor="end" font-size="11" fill="${ink}" fill-opacity=".8">target: 2:00 at move 30</text>`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = grid + line(opp, ink, 1.5).replace('stroke="' + ink + '"', 'stroke="' + ink + '" stroke-opacity=".35"') + line(mine, '#e8a33a', 3);
     let big = 0, bigI = 0;
