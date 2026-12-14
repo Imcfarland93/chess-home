@@ -116,7 +116,7 @@
     for (const s of sanList(g.pgn)) { const r = C.move(s, { sloppy: true }); if (!r) break; fens.push(C.fen()); mv.push(r); }
     const ev = [];
     for (let i = 6; i < fens.length; i++) {
-      const r = await evalFen(fens[i], 11);
+      const r = await evalFen(fens[i], 9);
       const stm = fens[i].split(' ')[1];
       ev[i] = { s: clamp(stm === g.me ? r.s : -r.s), bm: r.bm, pv: r.pv };
       onPos(i / fens.length * .85);
@@ -126,15 +126,19 @@
       if (fens[i].split(' ')[1] !== g.me || !ev[i] || !ev[i + 1] || !ev[i].bm) continue;
       const drop = ev[i].s - ev[i + 1].s, played = mv[i].from + mv[i].to;
       if (ev[i].s > -300 && drop >= 150 && ev[i].bm.slice(0, 4) !== played)
-        cands.push({ id: g.url + '#' + i, fen: fens[i], bm: ev[i].bm, pv: ev[i].pv, played: mv[i].san, drop, me: g.me, url: g.url, end: g.end, prev: mv[i - 1] });
+        cands.push({ id: g.url + '#' + i, fen: fens[i], bm: ev[i].bm, pv: ev[i].pv, played: mv[i].san, playedUci: played, drop, me: g.me, url: g.url, end: g.end, prev: mv[i - 1] });
     }
     cands.sort((a, b) => b.drop - a.drop);
     const out = [];
-    for (const c of cands.slice(0, 3)) {
+    for (const c of cands.slice(0, 5)) {
+      if (out.length >= 3) break;
+      const deep = await evalFen(c.fen, 13);
+      if (!deep.bm || deep.bm.slice(0, 4) === c.playedUci) continue;
+      c.bm = deep.bm; c.pv = deep.pv; delete c.playedUci;
       const quick = await evalFen(c.fen, 3);
       const recapture = c.prev && c.prev.captured && c.bm.slice(2, 4) === c.prev.to;
       if (quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4) && recapture) continue; // trivial recapture
-      c.hard = !(quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4));
+      delete c.playedUci; c.hard = !(quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4));
       delete c.prev;
       out.push(c);
     }
@@ -191,9 +195,15 @@
   });
 
   function stopTimer() { clearInterval(tick); tick = null; $('dtime').textContent = ''; }
+  let visible = false;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible && cur && !done && !tick && left > 0) runTimer(); else if (!visible && tick) { clearInterval(tick); tick = null; } }, { threshold: .6 }).observe($('board'));
   function startTimer() {
     stopTimer(); left = +tsel.value; if (!left) return;
     $('dtime').textContent = left + 's';
+    if (visible) runTimer();
+  }
+  function runTimer() {
+    clearInterval(tick);
     tick = setInterval(() => {
       left--; $('dtime').textContent = left + 's';
       if (left <= 0) { stopTimer(); if (!done) { grade(false); reveal(false, null, true); } }
