@@ -139,7 +139,7 @@
       const deep = await evalFen(c.fen, 13);
       if (!deep.bm || deep.bm.slice(0, 4) === c.playedUci) continue;
       c.bm = deep.bm; c.pv = deep.pv; delete c.playedUci;
-      const quick = await evalFen(c.fen, 3);
+      const quick = await evalFen(c.fen, 1); c.q1 = 1;
       const recapture = c.prev && c.prev.captured && c.bm.slice(2, 4) === c.prev.to;
       if (quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4) && recapture) continue; // trivial recapture
       delete c.playedUci; c.hard = !(quick.bm && quick.bm.slice(0, 4) === c.bm.slice(0, 4));
@@ -273,8 +273,15 @@
       stat(); updateDue();
       if (!cur && d.length) next();
     }
+    // Re-rate older drills: "hard" means a one-move greedy look doesn't find the answer.
+    for (const [u, arr] of Object.entries(an)) for (const d of arr || []) {
+      if (d.q1) continue;
+      const q = await evalFen(d.fen, 1); d.q1 = 1;
+      d.hard = !(q.bm && q.bm.slice(0, 4) === d.bm.slice(0, 4));
+      store.set('ch-an2', an);
+    }
     $('dprog').style.width = '100%';
-    if (!cur) next();
+    if (!cur || !cur.hard) next();
   }
 
   /* ---------- opening practice ---------- */
