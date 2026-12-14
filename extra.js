@@ -104,6 +104,10 @@
           res({ s: mate !== null ? (mate > 0 ? 10000 - mate : -10000 - mate) : sc, bm: l.split(' ')[1], pv });
         }
       };
+      const T = new Chess(fen);
+      if (T.game_over()) { listener = null; return res({ s: T.in_checkmate() ? -10000 : 0, bm: null, pv: '' }); }
+      const guard = setTimeout(() => engine().postMessage('stop'), 8000);
+      const done = listener; listener = l => { if (l.startsWith('bestmove')) clearTimeout(guard); done(l); };
       engine().postMessage('position fen ' + fen);
       engine().postMessage('go depth ' + depth);
     });
